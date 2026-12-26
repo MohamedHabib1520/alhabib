@@ -20,7 +20,7 @@ jobs:
           if [ ${#html[@]} -eq 0 ]; then echo "No HTML file found"; exit 1; fi
           M=app/src/main
           mkdir -p $M/assets $M/java/com/alhabib/app $M/res/drawable
-          cp "${html[0]}" $M/assets/index.html
+          if [ -f index.html ]; then cp index.html $M/assets/index.html; else cp "${html[0]}" $M/assets/index.html; fi
           ICON=""
           if [ ${#png[@]} -gt 0 ]; then cp "${png[0]}" $M/res/drawable/icon.png; ICON='android:icon="@drawable/icon"'; fi
           cat > settings.gradle <<'EOF'
@@ -39,6 +39,10 @@ jobs:
           cat > $M/AndroidManifest.xml <<EOF
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+            <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+            <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
             <application android:label="Alhabib" $ICON android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
@@ -46,6 +50,12 @@ jobs:
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
+              <receiver android:name=".Alarms" android:exported="false">
+                <intent-filter>
+                  <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                  <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                </intent-filter>
+              </receiver>
             </application>
           </manifest>
           EOF
@@ -54,6 +64,8 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.os.Bundle;
+          import android.os.Build;
+          import android.content.pm.PackageManager;
           import android.webkit.*;
 
           public class MainActivity extends Activity {
@@ -71,12 +83,76 @@ jobs:
                   return true;
                 }
               });
+              web.addJavascriptInterface(new Bridge(), "Android");
               setContentView(web);
               web.loadUrl("file:///android_asset/index.html");
+            }
+            public class Bridge {
+              @JavascriptInterface public void schedule(String json) {
+                Alarms.save(MainActivity.this, json);
+                if (json.length() > 2 && Build.VERSION.SDK_INT >= 33) runOnUiThread(() -> {
+                  if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+                });
+              }
             }
             @Override public void onBackPressed() {
               web.evaluateJavascript("(function(){if(document.querySelector('.hero'))return true;var h=document.getElementById('home');if(h){h.click();return false}return true})()",
                 value -> { if ("true".equals(value)) finish(); });
+            }
+          }
+          EOF
+          cat > $M/java/com/alhabib/app/Alarms.java <<'EOF'
+          package com.alhabib.app;
+          import android.app.*;
+          import android.content.*;
+          import android.os.Build;
+          import org.json.JSONArray;
+          
+          public class Alarms extends BroadcastReceiver {
+            static final String ACT = "alhabib.ALARM";
+            static void save(Context c, String json) {
+              c.getSharedPreferences("a", 0).edit().putString("j", json).apply();
+              set(c, json);
+            }
+            static PendingIntent pi(Context c, int i, Intent in) {
+              return PendingIntent.getBroadcast(c, i, in, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            }
+            static void set(Context c, String json) {
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              for (int i = 0; i < 200; i++) am.cancel(pi(c, i, new Intent(c, Alarms.class).setAction(ACT)));
+              try {
+                JSONArray a = new JSONArray(json);
+                for (int i = 0; i < a.length() && i < 200; i++) {
+                  JSONArray x = a.getJSONArray(i);
+                  long t = x.getLong(0);
+                  if (t <= System.currentTimeMillis()) continue;
+                  Intent in = new Intent(c, Alarms.class).setAction(ACT)
+                    .putExtra("t", x.getString(1)).putExtra("b", x.getString(2)).putExtra("i", i);
+                  if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi(c, i, in));
+                  else
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi(c, i, in));
+                }
+              } catch (Exception e) {}
+            }
+            @Override public void onReceive(Context c, Intent in) {
+              if (!ACT.equals(in.getAction())) {
+                set(c, c.getSharedPreferences("a", 0).getString("j", "[]"));
+                return;
+              }
+              NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+              Notification.Builder b;
+              if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel("alhabib", "Alhabib", NotificationManager.IMPORTANCE_HIGH));
+                b = new Notification.Builder(c, "alhabib");
+              } else {
+                b = new Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL);
+              }
+              PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+              nm.notify(in.getIntExtra("i", 0), b.setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(in.getStringExtra("t")).setContentText(in.getStringExtra("b"))
+                .setContentIntent(open).setAutoCancel(true).build());
             }
           }
           EOF

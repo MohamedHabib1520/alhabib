@@ -43,12 +43,13 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5}#bk{display:no
 .q{font-size:var(--fs,22px)!important}#fp,#fm,#kp,#km{display:none}header button{padding:6px 8px}h1{font-size:22px}.st{float:left;border:0;background:none;font-size:22px;color:var(--gold)}
 .cn{display:block;margin:6px auto 0;min-width:88px;height:88px;border-radius:50%;border:5px double var(--gold);font:700 18px Tajawal,sans-serif}
 #pg{position:sticky;top:calc(env(safe-area-inset-top,0px) + 60px);z-index:4;background:var(--wine);color:#ffe7a8;border:1px solid #e8c46a;border-radius:12px;padding:6px;text-align:center;font-weight:700}
-@supports not (--a:0){
+@supports not (color:color-mix(in srgb,red 50%,blue)){.g button,.g.big button{background:var(--wine);color:#ffe7a8}main>h2,#pg,.hero{background:var(--wine);color:#ffe7a8}.c.pray{background:var(--wine);color:#fff0c4}.c.pray select{color:var(--ink)}}
+@supports not (display:grid){
 html{background:#f7efe0}body{color:#32141c;padding-top:64px}body::before{top:0;right:0;bottom:0;left:0}
 header{position:fixed;top:0;left:0;right:0;background:#661c30}
 .c,.l button,main>button,button,select{background:#fffcf5;color:#32141c;border-color:#e3cf9f}
 header button{background:#661c30;color:#f6dc95}button.on,.a.on{background:#661c30;color:#f6dc95}
-.g{display:block;text-align:center}.g>*{display:inline-block;width:31%;margin:1%;vertical-align:top;box-sizing:border-box}.g.big>*{width:47%}
+.g{display:block;text-align:center}.g>*{display:inline-block!important;width:31%!important;margin:1%;vertical-align:top;box-sizing:border-box}.g.big>*{width:47%!important}
 .g button,.g.big button{background:#661c30;color:#ffe7a8;border-color:#c9a24b}
 main>h2,#pg,.hero,.me,.c.pray{background:#661c30;color:#ffe7a8}
 small,h2,.a{color:#9a731d}main>h2,.pray small{color:#ffe7a8}.a{background:none}.c.pray select{color:#32141c}
@@ -6379,7 +6380,7 @@ var __values = (this && this.__values) || function(o) {
 };
 (function () {
     var _a;
-    var OLD = !(window.CSS && CSS.supports && CSS.supports('--a', '0'));
+    var OLD = !(window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.formatToParts);
     if (!Object.assign)
         Object.assign = function (t) { for (var i = 1; i < arguments.length; i++)
             for (var k in arguments[i])
